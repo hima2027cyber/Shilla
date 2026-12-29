@@ -59,8 +59,16 @@ function Login() {
     setError('');
     try {
       await (isNew ? createUserWithEmailAndPassword : signInWithEmailAndPassword)(auth, email, password);
-    } catch {
-      setError(isNew ? 'ما قدرناش ننشئ الحساب. كلمة السر 6 حروف على الأقل.' : 'الإيميل أو كلمة السر غلط');
+    } catch (err) {
+      const why = {
+        'auth/email-already-in-use': 'الإيميل ده متسجل قبل كده. اضغط "عندي حساب".',
+        'auth/operation-not-allowed': 'فعّل Email/Password من Firebase Authentication.',
+        'auth/configuration-not-found': 'افتح Authentication في Firebase واضغط Get started وفعّل Email/Password.',
+        'auth/weak-password': 'كلمة السر ضعيفة.',
+        'auth/invalid-credential': 'الإيميل أو كلمة السر غلط.',
+        'auth/network-request-failed': 'مشكلة في النت، جرّب تاني.',
+      }[err.code];
+      setError(why ?? 'حصل خطأ: ' + err.code);
     }
   };
 
