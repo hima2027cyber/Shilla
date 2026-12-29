@@ -5,19 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>صحبة SOHBA</title>
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-<script type="importmap">{"imports": {"react": "https://esm.sh/react@18.3.1", "react/jsx-runtime": "https://esm.sh/react@18.3.1/jsx-runtime", "react-dom": "https://esm.sh/react-dom@18.3.1?external=react", "react-dom/client": "https://esm.sh/react-dom@18.3.1/client?external=react", "firebase/app": "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js", "firebase/auth": "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js", "firebase/firestore": "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js", "lucide-react": "https://esm.sh/lucide-react@0.383.0?external=react", "@jitsi/react-sdk": "https://esm.sh/@jitsi/react-sdk@1.4.0?external=react,react-dom"}}</script>
+<script type="importmap">{"imports":{"react":"https://esm.sh/react@18.3.1","react/jsx-runtime":"https://esm.sh/react@18.3.1/jsx-runtime","react-dom":"https://esm.sh/react-dom@18.3.1?external=react","react-dom/client":"https://esm.sh/react-dom@18.3.1/client?external=react","firebase/app":"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js","firebase/auth":"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js","firebase/firestore":"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js","lucide-react":"https://esm.sh/lucide-react@0.383.0?external=react"}}</script>
 <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.25.6/babel.min.js"></script>
 </head>
 <body>
 <div id="root"></div>
 <script type="text/babel" data-type="module" data-presets="react">
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { getAuth, createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { getFirestore, addDoc, collection, doc, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, limitToLast, arrayUnion, arrayRemove, increment, deleteField } from 'firebase/firestore';
+import { Phone, Send, ArrowRight, MessageSquare, Home, Gamepad2, Compass, User, Plus } from 'lucide-react';
 
-// انسخ القيم من: Firebase Console > Project settings > Your apps
 const app = initializeApp({
   apiKey: 'AIzaSyBu3v5nJ236JWYY1PhpbAi6wQC7Siu4A5M',
   authDomain: 'sohba-978a4.firebaseapp.com',
@@ -26,34 +26,28 @@ const app = initializeApp({
   messagingSenderId: '895276233738',
   appId: '1:895276233738:web:3da3c9f0f12b6c5b785bf3',
 });
-
 const auth = getAuth(app);
 const db = getFirestore(app);
-import { useEffect, useRef, useState } from 'react';
-import { createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { addDoc, collection, doc, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, limitToLast } from 'firebase/firestore';
-import { JitsiMeeting } from '@jitsi/react-sdk';
-import { LogOut, Phone, Send, Shield, MessageSquare, ArrowRight } from 'lucide-react';
-
 const field = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900';
 const btn = 'rounded-lg bg-teal-700 px-4 py-2 text-white disabled:opacity-50';
+const row = 'flex w-full items-center gap-3 rounded-lg bg-white p-3 text-start';
 const fail = (e) => { console.error(e); alert('العملية ما تمتش، جرّب تاني'); };
 
 function useLive(makeQuery, key) {
   const [rows, setRows] = useState([]);
-  useEffect(() => {
-    setRows([]);
-    return onSnapshot(makeQuery(), (s) => setRows(s.docs.map((d) => ({ id: d.id, ...d.data() }))), console.error);
-  }, [key]);
+  useEffect(() => onSnapshot(makeQuery(), (s) => setRows(s.docs.map((d) => ({ id: d.id, ...d.data() }))), console.error), [key]);
   return rows;
 }
+
+const Avatar = ({ name, photo, size = 'h-10 w-10' }) => photo
+  ? <img src={photo} alt="" className={size + ' rounded-full object-cover'} />
+  : <span className={size + ' flex items-center justify-center rounded-full bg-teal-200 font-bold text-teal-900'}>{name?.[0]}</span>;
 
 function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isNew, setIsNew] = useState(false);
   const [error, setError] = useState('');
-
   const submit = async (e) => {
     e.preventDefault();
     setError('');
@@ -61,9 +55,7 @@ function Login() {
       await (isNew ? createUserWithEmailAndPassword : signInWithEmailAndPassword)(auth, email, password);
     } catch (err) {
       const why = {
-        'auth/email-already-in-use': 'الإيميل ده متسجل قبل كده. اضغط "عندي حساب".',
-        'auth/operation-not-allowed': 'فعّل Email/Password من Firebase Authentication.',
-        'auth/configuration-not-found': 'افتح Authentication في Firebase واضغط Get started وفعّل Email/Password.',
+        'auth/email-already-in-use': 'الإيميل ده متسجل قبل كده.',
         'auth/weak-password': 'كلمة السر ضعيفة.',
         'auth/invalid-credential': 'الإيميل أو كلمة السر غلط.',
         'auth/network-request-failed': 'مشكلة في النت، جرّب تاني.',
@@ -71,18 +63,14 @@ function Login() {
       setError(why ?? 'حصل خطأ: ' + err.code);
     }
   };
-
   return (
-    <form onSubmit={submit} className="mx-auto mt-24 max-w-sm space-y-3 p-4">
-      <p className="text-center text-4xl font-black text-teal-700">صحبة <span dir="ltr">SOHBA</span></p>
-      <h1 className="text-2xl font-bold">{isNew ? 'حساب جديد' : 'تسجيل الدخول'}</h1>
+    <form onSubmit={submit} className="m-auto w-full max-w-sm space-y-3 p-4">
+      <p className="text-center text-4xl font-black text-teal-700">صحبة SOHBA</p>
       <input className={field} type="email" required placeholder="البريد الإلكتروني" value={email} onChange={(e) => setEmail(e.target.value)} />
       <input className={field} type="password" required placeholder="كلمة السر" value={password} onChange={(e) => setPassword(e.target.value)} />
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       <button className={btn + ' w-full'}>{isNew ? 'إنشاء الحساب' : 'دخول'}</button>
-      <button type="button" className="w-full text-sm text-teal-700" onClick={() => setIsNew(!isNew)}>
-        {isNew ? 'عندي حساب' : 'اعمل حساب جديد'}
-      </button>
+      <button type="button" className="w-full text-sm text-teal-700" onClick={() => setIsNew(!isNew)}>{isNew ? 'عندي حساب' : 'اعمل حساب جديد'}</button>
     </form>
   );
 }
@@ -90,34 +78,110 @@ function Login() {
 function Profile({ person, me, onClose, onMessage }) {
   const [reason, setReason] = useState('');
   const [sent, setSent] = useState(false);
-
-  const report = async (e) => {
+  const follows = me.following?.includes(person.id);
+  const follow = () => updateDoc(doc(db, 'users', me.id), { following: follows ? arrayRemove(person.id) : arrayUnion(person.id) }).catch(fail);
+  const report = (e) => {
     e.preventDefault();
-    try {
-      await addDoc(collection(db, 'reports'), { by: me.id, target: person.id, reason, status: 'open', at: serverTimestamp() });
-      setSent(true);
-    } catch (err) { fail(err); }
+    addDoc(collection(db, 'reports'), { by: me.id, target: person.id, reason, status: 'open', at: serverTimestamp() }).then(() => setSent(true), fail);
   };
-
   return (
-    <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
-      <div className="w-full max-w-sm space-y-3 rounded-xl bg-white p-5" onClick={(e) => e.stopPropagation()}>
-        <h2 className="text-xl font-bold">{person.name}</h2>
-        <button className={btn + ' w-full'} onClick={() => onMessage(person)}>رسالة خاصة</button>
+    <div className="fixed inset-0 z-20 flex items-end bg-black/50" onClick={onClose}>
+      <div className="w-full space-y-3 rounded-t-2xl bg-white p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-3"><Avatar {...person} /><h2 className="text-xl font-bold">{person.name}</h2></div>
+        <div className="flex gap-2">
+          <button className={btn + ' flex-1'} onClick={follow}>{follows ? 'إلغاء المتابعة' : 'متابعة'}</button>
+          <button className={btn + ' flex-1'} onClick={() => onMessage(person)}>رسالة خاصة</button>
+        </div>
         {sent ? <p className="text-teal-700">البلاغ اتبعت للإدارة</p> : (
-          <form onSubmit={report} className="space-y-2">
+          <form onSubmit={report} className="flex gap-2">
             <select required className={field} value={reason} onChange={(e) => setReason(e.target.value)}>
-              <option value="">سبب البلاغ</option>
-              <option>محتوى مزعج</option>
-              <option>مضايقة أو إساءة</option>
-              <option>محتوى غير لائق</option>
-              <option>حساب وهمي</option>
+              <option value="">سبب البلاغ</option><option>محتوى مزعج</option><option>مضايقة أو إساءة</option><option>محتوى غير لائق</option><option>حساب وهمي</option>
             </select>
-            <button className="w-full rounded-lg bg-red-600 py-2 text-white">إرسال البلاغ</button>
+            <button className="rounded-lg bg-red-600 px-4 text-white">بلّغ</button>
           </form>
         )}
-        <button className="w-full text-sm text-slate-500" onClick={onClose}>إغلاق</button>
       </div>
+    </div>
+  );
+}
+
+// صوت مباشر بين الموبايلات (WebRTC) والتوصيل عن طريق Firestore
+function Voice({ chat, me, canTalk }) {
+  const [mic, setMic] = useState(null);
+  const [off, setOff] = useState(false);
+  const [signals, setSignals] = useState([]);
+  const [streams, setStreams] = useState({});
+  const sid = useRef(String(Date.now())).current;
+  const peers = useRef({});
+  const ref = doc(db, 'chats', chat.id);
+  const box = collection(db, 'chats', chat.id, 'signals');
+
+  useEffect(() => {
+    let stream, stop, dead = false;
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then((s) => {
+      if (dead) return s.getTracks().forEach((t) => t.stop());
+      stream = s;
+      s.getAudioTracks()[0].enabled = false;
+      setMic(s);
+      stop = onSnapshot(query(box, where('to', '==', me.id)), (q) => setSignals(q.docs.map((d) => d.data())), console.error);
+      updateDoc(ref, { ['voice.' + me.id]: sid }).catch(fail);
+    }, () => alert('اسمح للتطبيق يستخدم المايك'));
+    return () => {
+      dead = true;
+      stop?.();
+      stream?.getTracks().forEach((t) => t.stop());
+      Object.values(peers.current).forEach((p) => p.pc.close());
+      updateDoc(ref, { ['voice.' + me.id]: deleteField() }).catch(console.error);
+    };
+  }, []);
+
+  useEffect(() => { if (mic) mic.getAudioTracks()[0].enabled = canTalk(me.id) && !off; });
+
+  const connect = (id, theirSid) => {
+    peers.current[id]?.pc.close();
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    pc.ontrack = (e) => setStreams((all) => ({ ...all, [id]: new MediaStream([e.track]) }));
+    return (peers.current[id] = { pc, sid: theirSid });
+  };
+  const sendSignal = async (pc, to, toSid) => {
+    if (pc.iceGatheringState !== 'complete') await new Promise((done) => {
+      setTimeout(done, 3000);
+      pc.addEventListener('icegatheringstatechange', () => pc.iceGatheringState === 'complete' && done());
+    });
+    await setDoc(doc(box, me.id + '_' + to), { from: me.id, to, fromSid: sid, toSid, type: pc.localDescription.type, sdp: pc.localDescription.sdp });
+  };
+
+  useEffect(() => {
+    if (!mic) return;
+    const track = mic.getAudioTracks()[0];
+    Object.entries(chat.voice ?? {}).forEach(async ([id, theirSid]) => {
+      if (id === me.id || me.id > id || peers.current[id]?.sid === theirSid) return;
+      const { pc } = connect(id, theirSid);
+      pc.addTrack(track, mic);
+      await pc.setLocalDescription(await pc.createOffer());
+      await sendSignal(pc, id, theirSid);
+    });
+    signals.filter((s) => s.toSid === sid).forEach(async (s) => {
+      try {
+        if (s.type === 'offer' && peers.current[s.from]?.sid !== s.fromSid) {
+          const { pc } = connect(s.from, s.fromSid);
+          await pc.setRemoteDescription(s);
+          pc.addTrack(track, mic);
+          await pc.setLocalDescription(await pc.createAnswer());
+          await sendSignal(pc, s.from, s.fromSid);
+        } else if (s.type === 'answer') {
+          const p = peers.current[s.from];
+          if (p?.sid === s.fromSid && p.pc.signalingState === 'have-local-offer') await p.pc.setRemoteDescription(s);
+        }
+      } catch (err) { console.error(err); }
+    });
+  }, [mic, chat.voice, signals]);
+
+  return (
+    <div className="flex items-center justify-between bg-amber-100 p-2 text-sm">
+      <span>{!mic ? 'بيتم تشغيل المايك' : canTalk(me.id) ? 'إنت على المايك' : 'بتسمع بس. اقعد على كرسي عشان تتكلم'}</span>
+      {canTalk(me.id) && <button className="font-bold" onClick={() => setOff(!off)}>{off ? '🔇 افتح' : '🎙 اقفل'}</button>}
+      {Object.entries(streams).map(([id, s]) => <audio key={id} autoPlay muted={!canTalk(id) || !chat.voice?.[id]} ref={(a) => { if (a && a.srcObject !== s) a.srcObject = s; }} />)}
     </div>
   );
 }
@@ -129,59 +193,96 @@ function ChatWindow({ chat, title, me, users, onBack, onProfile }) {
   const path = collection(db, 'chats', chat.id, 'messages');
   const messages = useLive(() => query(path, orderBy('at'), limitToLast(100)), chat.id);
   useEffect(() => { end.current?.scrollIntoView(); }, [messages]);
-
-  const send = async (e) => {
+  const post = (value) => addDoc(path, { uid: me.id, text: value, at: serverTimestamp() }).then(() => updateDoc(doc(db, 'chats', chat.id), { lastAt: Date.now(), lastBy: me.id }));
+  const ref = doc(db, 'chats', chat.id);
+  const owner = chat.createdBy === me.id;
+  const seats = chat.seats ?? {};
+  const mySeat = Object.keys(seats).find((k) => seats[k] === me.id);
+  const change = (data) => updateDoc(ref, data).catch(fail);
+  const sit = (i) => {
+    const id = seats[i];
+    if (!id) change({ ...(mySeat && { ['seats.' + mySeat]: deleteField() }), ['seats.' + i]: me.id });
+    else if (id === me.id) change({ ['seats.' + i]: deleteField() });
+    else if (owner && confirm('تنزّله من المايك؟')) change({ ['seats.' + i]: deleteField() });
+  };
+  const kick = (id) => confirm('تطرده من الحفلة؟') && change({ members: arrayRemove(id), kicked: arrayUnion(id), ...Object.fromEntries(Object.keys(seats).filter((k) => seats[k] === id).map((k) => ['seats.' + k, deleteField()])) });
+  useEffect(() => { if (!chat.members.includes(me.id)) onBack(); }, [chat.members]);
+  useEffect(() => { localStorage.setItem('seen_' + chat.id, Date.now()); }, [messages]);
+  const coins = me.coins ?? 100;
+  const gift = async (value) => {
+    const [icon, price] = value.split(':');
+    if (coins < +price) return alert('العملات مش كفاية');
+    try {
+      await updateDoc(doc(db, 'users', me.id), { coins: coins - +price });
+      await post('🎁 بعت هدية ' + icon);
+    } catch (err) { fail(err); }
+  };
+  const [playing, setPlaying] = useState(false);
+  const xo = chat.xo ?? { cells: Array(9).fill(''), x: '', o: '' };
+  const win = ['012','345','678','036','147','258','048','246'].some(([a,b,c]) => xo.cells[a] && xo.cells[a] === xo.cells[b] && xo.cells[a] === xo.cells[c]);
+  const play = (i) => {
+    const mark = xo.cells.filter(Boolean).length % 2 ? 'o' : 'x';
+    if (win || xo.cells[i] || (xo[mark] && xo[mark] !== me.id) || xo[mark === 'x' ? 'o' : 'x'] === me.id) return;
+    change({ xo: { ...xo, [mark]: me.id, cells: xo.cells.map((c, j) => j === i ? mark.toUpperCase() : c) } });
+  };
+  const send = (e) => {
     e.preventDefault();
     const value = text.trim();
     if (!value) return;
     setText('');
-    try {
-      await addDoc(path, { uid: me.id, text: value, at: serverTimestamp() });
-    } catch (err) { setText(value); fail(err); }
+    post(value).catch((err) => { setText(value); fail(err); });
   };
-
   return (
-    <section className="flex min-w-0 flex-1 flex-col">
+    <section className="flex min-h-0 flex-1 flex-col">
       <header className="flex items-center gap-2 border-b bg-white p-3">
-        <button className="md:hidden" onClick={onBack} aria-label="رجوع"><ArrowRight /></button>
+        <button onClick={onBack} aria-label="رجوع"><ArrowRight /></button>
         <h2 className="flex-1 truncate font-bold">{title}</h2>
-        <button onClick={() => setCalling(!calling)} className="flex items-center gap-1 text-teal-700">
-          <Phone size={18} /> {calling ? 'إنهاء' : 'مكالمة صوتية'}
-        </button>
+        <button onClick={() => setCalling(!calling)} className="flex items-center gap-1 text-teal-700"><Phone size={18} />{calling ? 'إنهاء' : 'مكالمة صوتية'}</button>
       </header>
-
-      {calling && (
-        <div className="h-72">
-          <JitsiMeeting
-            roomName={'app-' + chat.room}
-            userInfo={{ displayName: me.name }}
-            configOverwrite={{ startAudioOnly: true }}
-            onReadyToClose={() => setCalling(false)}
-            getIFrameRef={(node) => { node.style.height = '100%'; }}
-          />
+      {chat.type === 'party' && (
+        <div className="bg-teal-900 p-2 text-white">
+          <div className="grid grid-cols-4 gap-2">
+            {[0,1,2,3,4,5,6,7].map((i) => {
+              const u = users.find((x) => x.id === seats[i]);
+              return <button key={i} onClick={() => sit(i)} className="flex min-w-0 flex-col items-center text-xs">{u ? <Avatar {...u} /> : <span className="flex h-10 w-10 items-center justify-center rounded-full border border-dashed">🎙</span>}<span className="w-full truncate">{u?.name ?? 'مقعد ' + (i + 1)}</span></button>;
+            })}
+          </div>
+          <div className="mt-2 flex gap-2 overflow-x-auto">
+            {chat.members.filter((id) => id !== me.id).map((id) => {
+              const u = users.find((x) => x.id === id);
+              return u && <span key={id} className="flex shrink-0 items-center gap-1 text-xs"><button onClick={() => onProfile(u)}><Avatar {...u} size="h-7 w-7" /></button>{owner && <button onClick={() => kick(id)} aria-label="طرد">✕</button>}</span>;
+            })}
+          </div>
         </div>
       )}
-
+      <div className="flex items-center gap-2 bg-white p-2 text-sm">
+        <button className="text-teal-700" onClick={() => setPlaying(!playing)}>X O أونلاين</button>
+        <select className="ms-auto rounded border p-1" value="" onChange={(e) => gift(e.target.value)}>
+          <option value="">🎁 هدية ({coins} عملة)</option><option value="🌹:5">🌹 5</option><option value="🎂:20">🎂 20</option><option value="👑:50">👑 50</option>
+        </select>
+      </div>
+      {playing && (
+        <div className="mx-auto w-40 space-y-1 text-center">
+          <div className="grid grid-cols-3 gap-1">{xo.cells.map((v, i) => <button key={i} onClick={() => play(i)} className="h-12 rounded bg-white font-black">{v}</button>)}</div>
+          <button className="text-sm text-teal-700" onClick={() => change({ xo: deleteField() })}>{win ? 'في كسبان! ' : ''}دور جديد</button>
+        </div>
+      )}
+      {calling && <Voice chat={chat} me={me} canTalk={(id) => chat.type !== 'party' || Object.values(seats).includes(id)} />}
       <div className="flex-1 space-y-2 overflow-y-auto p-3">
         {messages.map((m) => {
           const mine = m.uid === me.id;
           const sender = users.find((u) => u.id === m.uid);
           return (
-            <div key={m.id} className={'w-fit max-w-[80%] rounded-2xl px-3 py-2 ' + (mine ? 'bg-teal-700 text-white' : 'ms-auto bg-white shadow-sm')}>
-              {!mine && sender && (
-                <button className="block text-xs font-bold text-teal-700" onClick={() => onProfile(sender)}>{sender.name}</button>
-              )}
+            <div key={m.id} className={'w-fit max-w-[80%] rounded-2xl px-3 py-2 ' + (mine ? 'bg-teal-700 text-white' : 'ms-auto bg-white')}>
+              {!mine && sender && <button className="block text-xs font-bold text-teal-700" onClick={() => onProfile(sender)}>{sender.name}</button>}
               <p className="whitespace-pre-wrap break-words">{m.text}</p>
-              <span className="text-[10px] opacity-60">
-                {m.at?.toDate().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
-              </span>
             </div>
           );
         })}
         <div ref={end} />
       </div>
-
       <form onSubmit={send} className="flex gap-2 border-t bg-white p-3">
+        <button type="button" aria-label="زهر" className="text-2xl" onClick={() => post('🎲 رميت الزهر وطلع ' + (1 + Math.floor(Math.random() * 6))).catch(fail)}>🎲</button>
         <input className={field} maxLength={2000} placeholder="اكتب رسالة" value={text} onChange={(e) => setText(e.target.value)} />
         <button className={btn} aria-label="إرسال"><Send size={18} /></button>
       </form>
@@ -189,118 +290,173 @@ function ChatWindow({ chat, title, me, users, onBack, onProfile }) {
   );
 }
 
-function Chats({ me }) {
-  const users = useLive(() => collection(db, 'users'), me.id);
-  const chats = useLive(() => query(collection(db, 'chats'), where('members', 'array-contains', me.id)), me.id);
-  const [selected, setSelected] = useState(null);
-  const [profile, setProfile] = useState(null);
-  const [search, setSearch] = useState('');
-  const [group, setGroup] = useState(null); // { name, members }
-  const others = users.filter((u) => u.id !== me.id && !u.banned);
-
-  const title = (c) =>
-    c.type === 'group' ? c.name : users.find((u) => c.members.includes(u.id) && u.id !== me.id)?.name ?? 'محادثة';
-
-  const openPrivate = async (person) => {
-    const id = [me.id, person.id].sort().join('_');
-    try {
-      if (!chats.some((c) => c.id === id))
-        await setDoc(doc(db, 'chats', id), { type: 'private', name: '', members: [me.id, person.id], createdBy: me.id, room: crypto.randomUUID() });
-      setSelected(id);
-      setProfile(null);
-    } catch (err) { fail(err); }
-  };
-
-  const createGroup = async (e) => {
-    e.preventDefault();
-    try {
-      const ref = await addDoc(collection(db, 'chats'), { type: 'group', name: group.name.trim(), members: [me.id, ...group.members], createdBy: me.id, room: crypto.randomUUID() });
-      setSelected(ref.id);
-      setGroup(null);
-    } catch (err) { fail(err); }
-  };
-
-  const toggle = (id) => setGroup({ ...group, members: group.members.includes(id) ? group.members.filter((x) => x !== id) : [...group.members, id] });
-  const current = chats.find((c) => c.id === selected);
-
+function Game() {
+  const [cells, setCells] = useState(Array(9).fill(''));
+  const win = ['012','345','678','036','147','258','048','246'].map(([a,b,c]) => cells[a] && cells[a] === cells[b] && cells[a] === cells[c] ? cells[a] : '').find(Boolean);
+  const turn = cells.filter(Boolean).length % 2 ? 'O' : 'X';
   return (
-    <div className="flex min-h-0 flex-1">
-      <aside className={(current ? 'hidden md:block ' : '') + 'w-full space-y-3 overflow-y-auto border-e bg-white p-3 md:w-72'}>
-        <input className={field} placeholder="ابحث" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <button className={btn + ' w-full'} onClick={() => setGroup(group ? null : { name: '', members: [] })}>
-          {group ? 'إلغاء' : 'مجموعة جديدة'}
-        </button>
-        {group && (
-          <form onSubmit={createGroup} className="space-y-2 rounded-lg border p-2">
-            <input required maxLength={50} className={field} placeholder="اسم المجموعة" value={group.name} onChange={(e) => setGroup({ ...group, name: e.target.value })} />
-            {others.map((u) => (
-              <label key={u.id} className="flex gap-2">
-                <input type="checkbox" checked={group.members.includes(u.id)} onChange={() => toggle(u.id)} /> {u.name}
-              </label>
-            ))}
-            <button className={btn} disabled={!group.members.length}>إنشاء</button>
-          </form>
-        )}
-        <h3 className="font-bold">المحادثات</h3>
-        {!chats.length && <p className="text-sm text-slate-500">لسه مفيش محادثات. اختار عضو من تحت.</p>}
-        {chats.filter((c) => title(c).includes(search)).map((c) => (
-          <button key={c.id} onClick={() => setSelected(c.id)} className={'block w-full rounded-lg p-2 text-start ' + (c.id === selected ? 'bg-teal-100' : 'hover:bg-slate-100')}>
-            {title(c)} <span className="text-xs text-slate-400">{c.type === 'group' ? 'مجموعة' : 'خاص'}</span>
-          </button>
-        ))}
-        <h3 className="font-bold">الأعضاء</h3>
-        {others.filter((u) => u.name.includes(search)).map((u) => (
-          <button key={u.id} onClick={() => setProfile(u)} className="block w-full rounded-lg p-2 text-start hover:bg-slate-100">{u.name}</button>
-        ))}
-      </aside>
-      {current
-        ? <ChatWindow key={current.id} chat={current} title={title(current)} me={me} users={users} onBack={() => setSelected(null)} onProfile={setProfile} />
-        : <p className="m-auto hidden text-slate-500 md:block">اختار محادثة</p>}
-      {profile && <Profile key={profile.id} person={profile} me={me} onClose={() => setProfile(null)} onMessage={openPrivate} />}
+    <div className="m-auto w-64 space-y-3 text-center">
+      <h2 className="text-xl font-bold">{win ? 'الكسبان ' + win : cells.every(Boolean) ? 'تعادل' : 'الدور على ' + turn}</h2>
+      <div className="grid grid-cols-3 gap-2">
+        {cells.map((v, i) => <button key={i} className="h-20 rounded-lg bg-white text-3xl font-black text-teal-700" onClick={() => !v && !win && setCells(cells.map((c, j) => j === i ? turn : c))}>{v}</button>)}
+      </div>
+      <button className={btn} onClick={() => setCells(Array(9).fill(''))}>دور جديد</button>
     </div>
   );
 }
 
-function Admin({ me }) {
-  const users = useLive(() => collection(db, 'users'), 'users');
+function Admin({ me, users }) {
   const reports = useLive(() => query(collection(db, 'reports'), orderBy('at', 'desc')), 'reports');
   const name = (id) => users.find((u) => u.id === id)?.name ?? id;
   const update = (col, id, data) => updateDoc(doc(db, col, id), data).catch(fail);
-
   return (
-    <div className="mx-auto w-full max-w-2xl flex-1 space-y-3 overflow-y-auto p-4">
-      <h2 className="text-lg font-bold">البلاغات المعلقة</h2>
-      {!reports.some((r) => r.status === 'open') && <p className="text-slate-500">مفيش بلاغات</p>}
+    <div className="space-y-2">
+      <h2 className="font-bold">البلاغات</h2>
       {reports.filter((r) => r.status === 'open').map((r) => (
-        <div key={r.id} className="flex justify-between gap-2 rounded-lg bg-white p-3">
-          <p>{name(r.target)}: {r.reason} <span className="block text-xs text-slate-500">من {name(r.by)}</span></p>
-          <button className={btn} onClick={() => update('reports', r.id, { status: 'done' })}>إنهاء</button>
-        </div>
+        <div key={r.id} className={row}><p className="flex-1">{name(r.target)}: {r.reason}</p><button className={btn} onClick={() => update('reports', r.id, { status: 'done' })}>إنهاء</button></div>
       ))}
-      <h2 className="text-lg font-bold">الأعضاء</h2>
-      {users.map((u) => (
-        <div key={u.id} className="flex items-center justify-between rounded-lg bg-white p-3">
-          <span>{u.name} {u.banned && <span className="text-xs text-red-600">محظور</span>}</span>
-          {u.id !== me.id && (
-            <button className="text-red-600" onClick={() => update('users', u.id, { banned: !u.banned })}>
-              {u.banned ? 'فك الحظر' : 'حظر'}
-            </button>
-          )}
-        </div>
+      <h2 className="font-bold">حظر الأعضاء</h2>
+      {users.filter((u) => u.id !== me.id).map((u) => (
+        <div key={u.id} className={row}><span className="flex-1">{u.name}</span><button className="text-red-600" onClick={() => update('users', u.id, { banned: !u.banned })}>{u.banned ? 'فك الحظر' : 'حظر'}</button></div>
       ))}
     </div>
+  );
+}
+
+function Main({ me }) {
+  const users = useLive(() => collection(db, 'users'), 'u');
+  const chats = useLive(() => query(collection(db, 'chats'), where('members', 'array-contains', me.id)), me.id);
+  const parties = useLive(() => query(collection(db, 'chats'), where('type', '==', 'party')), 'p');
+  const [tab, setTab] = useState('party');
+  const [top, setTop] = useState('hot');
+  const [selected, setSelected] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [search, setSearch] = useState('');
+  const [group, setGroup] = useState(null);
+  const [name, setName] = useState(me.name);
+  const [photo, setPhoto] = useState(me.photo ?? '');
+  const others = users.filter((u) => u.id !== me.id && !u.banned);
+  const current = chats.find((c) => c.id === selected);
+  const title = (c) => c.type === 'private' ? users.find((u) => c.members.includes(u.id) && u.id !== me.id)?.name ?? 'محادثة' : c.name;
+
+  const unread = (c) => c.type !== 'party' && c.lastBy !== me.id && c.lastAt > +(localStorage.getItem('seen_' + c.id) ?? 0);
+  const count = chats.filter(unread).length;
+  const create = async (data) => {
+    try {
+      const ref = await addDoc(collection(db, 'chats'), { ...data, createdBy: me.id, room: crypto.randomUUID() });
+      setSelected(ref.id);
+      setGroup(null);
+    } catch (err) { fail(err); }
+  };
+  const newParty = () => {
+    const n = prompt('اسم الحفلة')?.trim();
+    if (n) create({ type: 'party', name: n.slice(0, 50), members: [me.id] });
+  };
+  const join = (p) => p.kicked?.includes(me.id) ? alert('صاحب الحفلة طردك منها') : updateDoc(doc(db, 'chats', p.id), { members: arrayUnion(me.id) }).then(() => setSelected(p.id), fail);
+  const back = () => {
+    if (current.type === 'party' && current.createdBy !== me.id) updateDoc(doc(db, 'chats', current.id), { members: arrayRemove(me.id), ['voice.' + me.id]: deleteField(), ...Object.fromEntries(Object.entries(current.seats ?? {}).filter(([, v]) => v === me.id).map(([k]) => ['seats.' + k, deleteField()])) }).catch(console.error);
+    setSelected(null);
+  };
+  const openPrivate = async (person) => {
+    const id = [me.id, person.id].sort().join('_');
+    try {
+      if (!chats.some((c) => c.id === id)) await setDoc(doc(db, 'chats', id), { type: 'private', name: '', members: [me.id, person.id], createdBy: me.id, room: crypto.randomUUID() });
+      setSelected(id);
+      setProfile(null);
+    } catch (err) { fail(err); }
+  };
+  const saveMe = (e) => {
+    e.preventDefault();
+    updateDoc(doc(db, 'users', me.id), { name: name.trim().slice(0, 30) || me.name, photo: photo.trim() }).then(() => alert('اتحفظ'), fail);
+  };
+  const toggle = (id) => setGroup({ ...group, members: group.members.includes(id) ? group.members.filter((x) => x !== id) : [...group.members, id] });
+  const shown = parties.filter((p) => p.name.includes(search) && (top === 'hot' || me.following?.includes(p.createdBy))).sort((a, b) => b.members.length - a.members.length);
+  const person = (u) => <button key={u.id} className={row} onClick={() => setProfile(u)}><Avatar {...u} />{u.name}</button>;
+
+  return (
+    <>
+      {current ? <ChatWindow key={current.id} chat={current} title={title(current)} me={me} users={users} onBack={back} onProfile={setProfile} /> : (
+        <>
+          <main className="flex flex-1 flex-col space-y-3 overflow-y-auto p-3">
+            {tab === 'party' && <>
+              <div className="flex items-center gap-4 text-lg">
+                {[['follow', 'متابعة'], ['hot', 'شائع']].map(([k, t]) => <button key={k} onClick={() => setTop(k)} className={top === k ? 'border-b-4 border-amber-400 font-black' : 'text-slate-500'}>{t}</button>)}
+                <button className={btn + ' ms-auto flex gap-1'} onClick={newParty}><Plus />حفلة</button>
+              </div>
+              <input className={field} placeholder="ابحث عن حفلة" value={search} onChange={(e) => setSearch(e.target.value)} />
+              {!shown.length && <p className="text-center text-slate-500">مفيش حفلات. افتح أول واحدة من زرار «حفلة».</p>}
+              <div className="grid grid-cols-2 gap-2">
+                {shown.map((p) => {
+                  const owner = users.find((u) => u.id === p.createdBy);
+                  return (
+                    <button key={p.id} onClick={() => join(p)} className="overflow-hidden rounded-xl bg-white text-start">
+                      <div className="relative flex aspect-square items-center justify-center bg-teal-200 text-6xl font-black text-teal-800">
+                        {owner?.photo ? <img src={owner.photo} alt="" className="h-full w-full object-cover" /> : owner?.name[0]}
+                        <span className="absolute bottom-2 left-2 rounded-md bg-emerald-500 px-2 py-1 text-sm text-white">💬 دردشة</span>
+                      </div>
+                      <p className="truncate p-2 font-bold">{p.name}</p>
+                      <p className="px-2 pb-2 text-xs text-slate-500">{p.members.length} في الحفلة</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </>}
+            {tab === 'game' && <Game />}
+            {tab === 'find' && <>
+              <input className={field} placeholder="ابحث عن عضو" value={search} onChange={(e) => setSearch(e.target.value)} />
+              {others.filter((u) => u.name.includes(search)).map(person)}
+            </>}
+            {tab === 'msg' && <>
+              <button className={btn} onClick={() => setGroup(group ? null : { name: '', members: [] })}>{group ? 'إلغاء' : 'مجموعة جديدة'}</button>
+              {group && (
+                <form className="space-y-2 rounded-lg bg-white p-2" onSubmit={(e) => { e.preventDefault(); create({ type: 'group', name: group.name.trim(), members: [me.id, ...group.members] }); }}>
+                  <input required maxLength={50} className={field} placeholder="اسم المجموعة" value={group.name} onChange={(e) => setGroup({ ...group, name: e.target.value })} />
+                  {others.map((u) => <label key={u.id} className="flex gap-2"><input type="checkbox" checked={group.members.includes(u.id)} onChange={() => toggle(u.id)} />{u.name}</label>)}
+                  <button className={btn} disabled={!group.members.length}>إنشاء</button>
+                </form>
+              )}
+              {chats.filter((c) => c.type !== 'party').map((c) => <button key={c.id} className={row} onClick={() => setSelected(c.id)}><Avatar name={title(c)} /><span className="flex-1">{title(c)}</span>{unread(c) && <span className="rounded-full bg-red-500 px-2 text-xs text-white">جديد</span>}</button>)}
+            </>}
+            {tab === 'me' && <>
+              <div className="flex items-center gap-3"><Avatar {...me} size="h-20 w-20" /><div><p className="text-xl font-bold">{me.name}</p><p className="text-sm text-slate-500">بتتابع {me.following?.length ?? 0} · متابعينك {users.filter((u) => u.following?.includes(me.id)).length}</p></div></div>
+              <form onSubmit={saveMe} className="space-y-2">
+                <input className={field} maxLength={30} value={name} onChange={(e) => setName(e.target.value)} placeholder="الاسم" />
+                <label className="block text-sm">صورتك من الموبايل<input className={field} type="file" accept="image/*" onChange={async (e) => {
+                  const file = e.target.files[0];
+                  if (!file) return;
+                  try {
+                    const img = await createImageBitmap(file);
+                    const c = document.createElement('canvas'); c.width = c.height = 200;
+                    const s = Math.min(img.width, img.height);
+                    c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 200, 200);
+                    setPhoto(c.toDataURL('image/jpeg', 0.7));
+                  } catch (err) { fail(err); }
+                }} /></label>
+                {photo && <Avatar name={name} photo={photo} size="h-16 w-16" />}
+                <button className={btn + ' w-full'}>حفظ</button>
+              </form>
+              {me.role === 'admin' && <Admin me={me} users={users} />}
+              <button className="w-full text-red-600" onClick={() => signOut(auth)}>تسجيل الخروج</button>
+            </>}
+          </main>
+          <nav className="flex justify-around border-t bg-white py-2 text-xs">
+            {[['party', 'الحفلة', Home], ['game', 'اللعبة', Gamepad2], ['find', 'اكتشف', Compass], ['msg', 'الرسائل', MessageSquare], ['me', 'أنا', User]].map(([k, t, Icon]) => (
+              <button key={k} onClick={() => { setTab(k); setSearch(''); }} className={'flex flex-col items-center ' + (tab === k ? 'font-bold text-teal-700' : 'text-slate-400')}><Icon />{t}{k === 'msg' && count > 0 && <span className="rounded-full bg-red-500 px-2 text-white">{count}</span>}</button>
+            ))}
+          </nav>
+        </>
+      )}
+      {profile && <Profile key={profile.id} person={profile} me={me} onClose={() => setProfile(null)} onMessage={openPrivate} />}
+    </>
   );
 }
 
 function App() {
   const [user, setUser] = useState(undefined);
   const [me, setMe] = useState(null);
-  const [tab, setTab] = useState('chats');
-
   useEffect(() => onAuthStateChanged(auth, setUser), []);
   useEffect(() => {
     setMe(null);
-    setTab('chats');
     if (!user) return;
     const ref = doc(db, 'users', user.uid);
     return onSnapshot(ref, (s) => {
@@ -312,24 +468,8 @@ function App() {
   let body;
   if (user === null) body = <Login />;
   else if (!me) body = <p className="m-auto">جاري التحميل</p>;
-  else if (me.banned) body = (
-    <div className="m-auto text-center">
-      <p>الحساب ده محظور</p>
-      <button className={btn} onClick={() => signOut(auth)}>خروج</button>
-    </div>
-  );
-  else body = (
-    <>
-      <nav className="flex gap-4 bg-teal-900 p-3 text-white">
-        <span className="font-black">صحبة SOHBA</span>
-        <button className="flex gap-1" onClick={() => setTab('chats')}><MessageSquare /> الشات</button>
-        {me.role === 'admin' && <button className="flex gap-1" onClick={() => setTab('admin')}><Shield /> الإدارة</button>}
-        <button className="ms-auto flex gap-1" onClick={() => signOut(auth)}><LogOut /> خروج</button>
-      </nav>
-      {tab === 'admin' && me.role === 'admin' ? <Admin me={me} /> : <Chats me={me} />}
-    </>
-  );
-
+  else if (me.banned) body = <div className="m-auto text-center"><p>الحساب ده محظور</p><button className={btn} onClick={() => signOut(auth)}>خروج</button></div>;
+  else body = <Main key={me.id} me={me} />;
   return <div dir="rtl" className="flex h-dvh flex-col bg-slate-100 text-slate-900">{body}</div>;
 }
 
