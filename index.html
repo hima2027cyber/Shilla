@@ -14,7 +14,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { initializeApp } from 'firebase/app';
-import { getAuth, createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { getAuth, createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut, signInWithPopup, GoogleAuthProvider, FacebookAuthProvider, OAuthProvider, RecaptchaVerifier, signInWithPhoneNumber } from 'firebase/auth';
 import { getFirestore, addDoc, collection, doc, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, limitToLast, arrayUnion, arrayRemove, increment, deleteField } from 'firebase/firestore';
 import { Phone, Send, ArrowRight, MessageSquare, Home, Gamepad2, Compass, User, Plus } from 'lucide-react';
 
@@ -48,6 +48,44 @@ function Login() {
   const [password, setPassword] = useState('');
   const [isNew, setIsNew] = useState(false);
   const [error, setError] = useState('');
+  const [phone, setPhone] = useState('');
+  const [code, setCode] = useState('');
+  const [sms, setSms] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const captcha = useRef(null);
+  const run = async (action) => {
+    setError('');
+    setBusy(true);
+    try { await action(); } catch (err) {
+      const why = {
+        'auth/operation-not-allowed': 'الطريقة دي لسه مش متفعلة في Firebase.',
+        'auth/unauthorized-domain': 'ضيف الدومين في Authorized domains.',
+        'auth/account-exists-with-different-credential': 'الإيميل ده مسجل بطريقة دخول تانية.',
+        'auth/popup-blocked': 'المتصفح منع نافذة الدخول.',
+        'auth/popup-closed-by-user': 'نافذة الدخول اتقفلت.',
+        'auth/invalid-phone-number': 'اكتب الرقم كده: ‎+201001234567',
+        'auth/invalid-verification-code': 'الكود غلط.',
+        'auth/billing-not-enabled': 'رسايل SMS محتاجة خطة Blaze في Firebase.',
+      }[err.code];
+      setError(why ?? 'حصل خطأ: ' + err.code);
+    }
+    setBusy(false);
+  };
+  const social = (provider) => run(() => signInWithPopup(auth, provider));
+  const sendCode = (e) => {
+    e.preventDefault();
+    run(async () => {
+      captcha.current ??= new RecaptchaVerifier(auth, 'captcha', { size: 'invisible' });
+      try {
+        setSms(await signInWithPhoneNumber(auth, phone.replace(/\s/g, ''), captcha.current));
+      } catch (err) {
+        captcha.current.clear();
+        captcha.current = null;
+        document.getElementById('captcha').innerHTML = '';
+        throw err;
+      }
+    });
+  };
   const submit = async (e) => {
     e.preventDefault();
     setError('');
@@ -64,7 +102,9 @@ function Login() {
     }
   };
   return (
-    <form onSubmit={submit} className="m-auto w-full max-w-sm space-y-3 p-4">
+    <div className="min-h-0 flex-1 overflow-y-auto">
+    <div className="mx-auto w-full max-w-sm space-y-3 p-4">
+    <form onSubmit={submit} className="space-y-3">
       <p className="text-center text-4xl font-black text-teal-700">صحبة SOHBA</p>
       <input className={field} type="email" required placeholder="البريد الإلكتروني" value={email} onChange={(e) => setEmail(e.target.value)} />
       <input className={field} type="password" required placeholder="كلمة السر" value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -72,6 +112,19 @@ function Login() {
       <button className={btn + ' w-full'}>{isNew ? 'إنشاء الحساب' : 'دخول'}</button>
       <button type="button" className="w-full text-sm text-teal-700" onClick={() => setIsNew(!isNew)}>{isNew ? 'عندي حساب' : 'اعمل حساب جديد'}</button>
     </form>
+      {[['Google', () => new GoogleAuthProvider()], ['Facebook', () => new FacebookAuthProvider()], ['Apple', () => new OAuthProvider('apple.com')]].map(([label, make]) => (
+        <button key={label} disabled={busy} onClick={() => social(make())} className="w-full rounded-lg border border-slate-300 bg-white py-2 font-bold disabled:opacity-50">الدخول بـ {label}</button>
+      ))}
+      <form onSubmit={sms ? (e) => { e.preventDefault(); run(() => sms.confirm(code.trim())); } : sendCode} className="flex gap-2">
+        {sms
+          ? <input key="code" className={field} inputMode="numeric" required placeholder="كود الرسالة" value={code} onChange={(e) => setCode(e.target.value)} />
+          : <input key="phone" className={field} type="tel" dir="ltr" required placeholder="+201001234567" value={phone} onChange={(e) => setPhone(e.target.value)} />}
+        <button className={btn + ' shrink-0'} disabled={busy}>{sms ? 'تأكيد' : 'ابعت كود'}</button>
+      </form>
+      {sms && <button className="text-sm text-teal-700" onClick={() => { setSms(null); setCode(''); }}>غيّر الرقم</button>}
+      <div id="captcha"></div>
+    </div>
+    </div>
   );
 }
 
@@ -461,7 +514,7 @@ function App() {
     const ref = doc(db, 'users', user.uid);
     return onSnapshot(ref, (s) => {
       if (s.exists()) setMe({ id: s.id, ...s.data() });
-      else setDoc(ref, { name: user.email.split('@')[0].slice(0, 30), role: 'user', banned: false }).catch(fail);
+      else setDoc(ref, { name: (user.displayName || user.email?.split('@')[0] || 'عضو ' + user.uid.slice(0, 4)).slice(0, 30), role: 'user', banned: false }).catch(fail);
     }, console.error);
   }, [user]);
 
