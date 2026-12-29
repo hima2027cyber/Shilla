@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>صحبة SOHBA</title>
+<title>Shilla</title>
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 <script type="importmap">{"imports":{"react":"https://esm.sh/react@18.3.1","react/jsx-runtime":"https://esm.sh/react@18.3.1/jsx-runtime","react-dom":"https://esm.sh/react-dom@18.3.1?external=react","react-dom/client":"https://esm.sh/react-dom@18.3.1/client?external=react","firebase/app":"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js","firebase/auth":"https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js","firebase/firestore":"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js","lucide-react":"https://esm.sh/lucide-react@0.383.0?external=react"}}</script>
 <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.25.6/babel.min.js"></script>
@@ -67,7 +67,7 @@ function Login() {
         'auth/invalid-verification-code': 'الكود غلط.',
         'auth/billing-not-enabled': 'رسايل SMS محتاجة خطة Blaze في Firebase.',
       }[err.code];
-      setError(why ?? 'حصل خطأ: ' + err.code);
+      setError(why ?? 'حصل خطأ: ' + (err.code ?? err.message ?? String(err)));
     }
     setBusy(false);
   };
@@ -77,7 +77,7 @@ function Login() {
     run(async () => {
       captcha.current ??= new RecaptchaVerifier(auth, 'captcha', { size: 'invisible' });
       try {
-        setSms(await signInWithPhoneNumber(auth, phone.replace(/\s/g, ''), captcha.current));
+        setSms(await signInWithPhoneNumber(auth, phone.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[\s-]/g, '').replace(/^00/, '+').replace(/^0/, '+20'), captcha.current));
       } catch (err) {
         captcha.current.clear();
         captcha.current = null;
@@ -105,7 +105,7 @@ function Login() {
     <div className="min-h-0 flex-1 overflow-y-auto">
     <div className="mx-auto w-full max-w-sm space-y-3 p-4">
     <form onSubmit={submit} className="space-y-3">
-      <p className="text-center text-4xl font-black text-teal-700">صحبة SOHBA</p>
+      <p className="text-center text-4xl font-black text-teal-700">Shilla</p>
       <input className={field} type="email" required placeholder="البريد الإلكتروني" value={email} onChange={(e) => setEmail(e.target.value)} />
       <input className={field} type="password" required placeholder="كلمة السر" value={password} onChange={(e) => setPassword(e.target.value)} />
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
@@ -118,7 +118,7 @@ function Login() {
       <form onSubmit={sms ? (e) => { e.preventDefault(); run(() => sms.confirm(code.trim())); } : sendCode} className="flex gap-2">
         {sms
           ? <input key="code" className={field} inputMode="numeric" required placeholder="كود الرسالة" value={code} onChange={(e) => setCode(e.target.value)} />
-          : <input key="phone" className={field} type="tel" dir="ltr" required placeholder="+201001234567" value={phone} onChange={(e) => setPhone(e.target.value)} />}
+          : <input key="phone" className={field} type="tel" dir="ltr" required placeholder="01001234567" value={phone} onChange={(e) => setPhone(e.target.value)} />}
         <button className={btn + ' shrink-0'} disabled={busy}>{sms ? 'تأكيد' : 'ابعت كود'}</button>
       </form>
       {sms && <button className="text-sm text-teal-700" onClick={() => { setSms(null); setCode(''); }}>غيّر الرقم</button>}
@@ -387,7 +387,28 @@ function Main({ me }) {
   const [search, setSearch] = useState('');
   const [group, setGroup] = useState(null);
   const [name, setName] = useState(me.name);
-  const [photo, setPhoto] = useState(me.photo ?? '');
+  const [list, setList] = useState('friends');
+  const following = others.filter((u) => me.following?.includes(u.id));
+  const followers = others.filter((u) => u.following?.includes(me.id));
+  const friends = following.filter((u) => u.following?.includes(me.id));
+  const lists = { friends: ['أصحابي', friends], followers: ['متابعيني', followers], following: ['بتابعهم', following] };
+  const changePhoto = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const c = document.createElement('canvas'); c.width = c.height = 200;
+      const n = Math.min(img.width, img.height);
+      c.getContext('2d').drawImage(img, (img.width - n) / 2, (img.height - n) / 2, n, n, 0, 0, 200, 200);
+      URL.revokeObjectURL(url);
+      await updateDoc(doc(db, 'users', me.id), { photo: c.toDataURL('image/jpeg', 0.7) });
+      alert('الصورة اتغيرت');
+    } catch (err) { fail(err); }
+  };
   const others = users.filter((u) => u.id !== me.id && !u.banned);
   const current = chats.find((c) => c.id === selected);
   const title = (c) => c.type === 'private' ? users.find((u) => c.members.includes(u.id) && u.id !== me.id)?.name ?? 'محادثة' : c.name;
@@ -420,11 +441,23 @@ function Main({ me }) {
   };
   const saveMe = (e) => {
     e.preventDefault();
-    updateDoc(doc(db, 'users', me.id), { name: name.trim().slice(0, 30) || me.name, photo: photo.trim() }).then(() => alert('اتحفظ'), fail);
+    updateDoc(doc(db, 'users', me.id), { name: name.trim().slice(0, 30) || me.name }).then(() => alert('اتحفظ'), fail);
   };
   const toggle = (id) => setGroup({ ...group, members: group.members.includes(id) ? group.members.filter((x) => x !== id) : [...group.members, id] });
   const shown = parties.filter((p) => p.name.includes(search) && (top === 'hot' || me.following?.includes(p.createdBy))).sort((a, b) => b.members.length - a.members.length);
-  const person = (u) => <button key={u.id} className={row} onClick={() => setProfile(u)}><Avatar {...u} />{u.name}</button>;
+  const person = (u) => {
+    const mine = me.following?.includes(u.id);
+    const theirs = u.following?.includes(me.id);
+    return (
+      <div key={u.id} className={row}>
+        <button className="flex min-w-0 flex-1 items-center gap-3" onClick={() => setProfile(u)}><Avatar {...u} /><span className="truncate">{u.name}</span></button>
+        <button className={'shrink-0 rounded-full px-3 py-1 text-sm font-bold ' + (mine ? 'border border-teal-700 text-teal-700' : 'bg-teal-700 text-white')}
+          onClick={() => updateDoc(doc(db, 'users', me.id), { following: mine ? arrayRemove(u.id) : arrayUnion(u.id) }).catch(fail)}>
+          {mine ? (theirs ? 'أصحاب ✓' : 'بتتابعه ✓') : theirs ? 'رد المتابعة' : '+ متابعة'}
+        </button>
+      </div>
+    );
+  };
 
   return (
     <>
@@ -471,22 +504,24 @@ function Main({ me }) {
               {chats.filter((c) => c.type !== 'party').map((c) => <button key={c.id} className={row} onClick={() => setSelected(c.id)}><Avatar name={title(c)} /><span className="flex-1">{title(c)}</span>{unread(c) && <span className="rounded-full bg-red-500 px-2 text-xs text-white">جديد</span>}</button>)}
             </>}
             {tab === 'me' && <>
-              <div className="flex items-center gap-3"><Avatar {...me} size="h-20 w-20" /><div><p className="text-xl font-bold">{me.name}</p><p className="text-sm text-slate-500">بتتابع {me.following?.length ?? 0} · متابعينك {users.filter((u) => u.following?.includes(me.id)).length}</p></div></div>
+              <div className="flex items-center gap-3">
+                <label className="flex shrink-0 flex-col items-center gap-1">
+                  <Avatar {...me} size="h-20 w-20" />
+                  <span className="rounded-full bg-teal-700 px-3 py-1 text-xs text-white">📷 غيّر صورتك</span>
+                  <input type="file" accept="image/*" className="sr-only" onChange={changePhoto} />
+                </label>
+                <p className="text-xl font-bold">{me.name}</p>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {Object.entries(lists).map(([k, [t, people]]) => (
+                  <button key={k} onClick={() => setList(k)} className={'rounded-lg p-2 ' + (list === k ? 'bg-teal-700 text-white' : 'bg-white')}><b className="block text-xl">{people.length}</b>{t}</button>
+                ))}
+              </div>
+              {lists[list][1].map(person)}
+              {!lists[list][1].length && <p className="text-center text-sm text-slate-500">القايمة فاضية. تابع ناس من «اكتشف».</p>}
               <form onSubmit={saveMe} className="space-y-2">
                 <input className={field} maxLength={30} value={name} onChange={(e) => setName(e.target.value)} placeholder="الاسم" />
-                <label className="block text-sm">صورتك من الموبايل<input className={field} type="file" accept="image/*" onChange={async (e) => {
-                  const file = e.target.files[0];
-                  if (!file) return;
-                  try {
-                    const img = await createImageBitmap(file);
-                    const c = document.createElement('canvas'); c.width = c.height = 200;
-                    const s = Math.min(img.width, img.height);
-                    c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 200, 200);
-                    setPhoto(c.toDataURL('image/jpeg', 0.7));
-                  } catch (err) { fail(err); }
-                }} /></label>
-                {photo && <Avatar name={name} photo={photo} size="h-16 w-16" />}
-                <button className={btn + ' w-full'}>حفظ</button>
+                <button className={btn + ' w-full'}>حفظ الاسم</button>
               </form>
               {me.role === 'admin' && <Admin me={me} users={users} />}
               <button className="w-full text-red-600" onClick={() => signOut(auth)}>تسجيل الخروج</button>
