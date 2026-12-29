@@ -164,6 +164,7 @@ function Voice({ chat, me, canTalk }) {
   const [off, setOff] = useState(false);
   const [signals, setSignals] = useState([]);
   const [streams, setStreams] = useState({});
+  const [states, setStates] = useState({});
   const sid = useRef(String(Date.now())).current;
   const peers = useRef({});
   const ref = doc(db, 'chats', chat.id);
@@ -194,6 +195,7 @@ function Voice({ chat, me, canTalk }) {
     peers.current[id]?.pc.close();
     const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
     pc.ontrack = (e) => setStreams((all) => ({ ...all, [id]: new MediaStream([e.track]) }));
+    pc.onconnectionstatechange = () => setStates((all) => ({ ...all, [id]: pc.connectionState }));
     return (peers.current[id] = { pc, sid: theirSid });
   };
   const sendSignal = async (pc, to, toSid) => {
@@ -212,7 +214,7 @@ function Voice({ chat, me, canTalk }) {
       const { pc } = connect(id, theirSid);
       pc.addTrack(track, mic);
       await pc.setLocalDescription(await pc.createOffer());
-      await sendSignal(pc, id, theirSid);
+      await sendSignal(pc, id, theirSid).catch(fail);
     });
     signals.filter((s) => s.toSid === sid).forEach(async (s) => {
       try {
@@ -226,7 +228,7 @@ function Voice({ chat, me, canTalk }) {
           const p = peers.current[s.from];
           if (p?.sid === s.fromSid && p.pc.signalingState === 'have-local-offer') await p.pc.setRemoteDescription(s);
         }
-      } catch (err) { console.error(err); }
+      } catch (err) { fail(err); }
     });
   }, [mic, chat.voice, signals]);
 
@@ -234,6 +236,9 @@ function Voice({ chat, me, canTalk }) {
     <div className="flex items-center justify-between bg-amber-100 p-2 text-sm">
       <span>{!mic ? 'بيتم تشغيل المايك' : canTalk(me.id) ? 'إنت على المايك' : 'بتسمع بس. اقعد على كرسي عشان تتكلم'}</span>
       {canTalk(me.id) && <button className="font-bold" onClick={() => setOff(!off)}>{off ? '🔇 افتح' : '🎙 اقفل'}</button>}
+      <button className="underline" onClick={(e) => e.currentTarget.parentNode.querySelectorAll('audio').forEach((a) => a.play())}>
+        متوصل: {Object.values(states).filter((v) => v === 'connected').length}{Object.values(states).includes('failed') ? ' (فيه اتصال فشل)' : ''} 🔊
+      </button>
       {Object.entries(streams).map(([id, s]) => <audio key={id} autoPlay muted={!canTalk(id) || !chat.voice?.[id]} ref={(a) => { if (a && a.srcObject !== s) a.srcObject = s; }} />)}
     </div>
   );
