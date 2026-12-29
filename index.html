@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>صحبة SOHBA</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script type="importmap">{"imports": {"react": "https://esm.sh/react@18.3.1", "react-dom": "https://esm.sh/react-dom@18.3.1?external=react", "react-dom/client": "https://esm.sh/react-dom@18.3.1/client?external=react", "firebase/app": "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js", "firebase/auth": "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js", "firebase/firestore": "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js", "lucide-react": "https://esm.sh/lucide-react@0.383.0?external=react", "@jitsi/react-sdk": "https://esm.sh/@jitsi/react-sdk@1.4.0?external=react,react-dom"}}</script>
+<script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.25.6/babel.min.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-type="module" data-presets="react">
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { initializeApp } from 'firebase/app';
+import { getAuth } from 'firebase/auth';
+import { getFirestore } from 'firebase/firestore';
+
+// انسخ القيم من: Firebase Console > Project settings > Your apps
+const app = initializeApp({
+  apiKey: 'AIzaSyBu3v5nJ236JWYY1PhpbAi6wQC7Siu4A5M',
+  authDomain: 'sohba-978a4.firebaseapp.com',
+  projectId: 'sohba-978a4',
+  storageBucket: 'sohba-978a4.firebasestorage.app',
+  messagingSenderId: '895276233738',
+  appId: '1:895276233738:web:3da3c9f0f12b6c5b785bf3',
+});
+
+const auth = getAuth(app);
+const db = getFirestore(app);
+import { useEffect, useRef, useState } from 'react';
+import { createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { addDoc, collection, doc, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, limitToLast } from 'firebase/firestore';
+import { JitsiMeeting } from '@jitsi/react-sdk';
+import { LogOut, Phone, Send, Shield, MessageSquare, ArrowRight } from 'lucide-react';
+
+const field = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900';
+const btn = 'rounded-lg bg-teal-700 px-4 py-2 text-white disabled:opacity-50';
+const fail = (e) => { console.error(e); alert('العملية ما تمتش، جرّب تاني'); };
+
+function useLive(makeQuery, key) {
+  const [rows, setRows] = useState([]);
+  useEffect(() => {
+    setRows([]);
+    return onSnapshot(makeQuery(), (s) => setRows(s.docs.map((d) => ({ id: d.id, ...d.data() }))), console.error);
+  }, [key]);
+  return rows;
+}
+
+function Login() {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [isNew, setIsNew] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setError('');
+    try {
+      await (isNew ? createUserWithEmailAndPassword : signInWithEmailAndPassword)(auth, email, password);
+    } catch {
+      setError(isNew ? 'ما قدرناش ننشئ الحساب. كلمة السر 6 حروف على الأقل.' : 'الإيميل أو كلمة السر غلط');
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="mx-auto mt-24 max-w-sm space-y-3 p-4">
+      <p className="text-center text-4xl font-black text-teal-700">صحبة <span dir="ltr">SOHBA</span></p>
+      <h1 className="text-2xl font-bold">{isNew ? 'حساب جديد' : 'تسجيل الدخول'}</h1>
+      <input className={field} type="email" required placeholder="البريد الإلكتروني" value={email} onChange={(e) => setEmail(e.target.value)} />
+      <input className={field} type="password" required placeholder="كلمة السر" value={password} onChange={(e) => setPassword(e.target.value)} />
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      <button className={btn + ' w-full'}>{isNew ? 'إنشاء الحساب' : 'دخول'}</button>
+      <button type="button" className="w-full text-sm text-teal-700" onClick={() => setIsNew(!isNew)}>
+        {isNew ? 'عندي حساب' : 'اعمل حساب جديد'}
+      </button>
+    </form>
+  );
+}
+
+function Profile({ person, me, onClose, onMessage }) {
+  const [reason, setReason] = useState('');
+  const [sent, setSent] = useState(false);
+
+  const report = async (e) => {
+    e.preventDefault();
+    try {
+      await addDoc(collection(db, 'reports'), { by: me.id, target: person.id, reason, status: 'open', at: serverTimestamp() });
+      setSent(true);
+    } catch (err) { fail(err); }
+  };
+
+  return (
+    <div className="fixed inset-0 z-20 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+      <div className="w-full max-w-sm space-y-3 rounded-xl bg-white p-5" onClick={(e) => e.stopPropagation()}>
+        <h2 className="text-xl font-bold">{person.name}</h2>
+        <button className={btn + ' w-full'} onClick={() => onMessage(person)}>رسالة خاصة</button>
+        {sent ? <p className="text-teal-700">البلاغ اتبعت للإدارة</p> : (
+          <form onSubmit={report} className="space-y-2">
+            <select required className={field} value={reason} onChange={(e) => setReason(e.target.value)}>
+              <option value="">سبب البلاغ</option>
+              <option>محتوى مزعج</option>
+              <option>مضايقة أو إساءة</option>
+              <option>محتوى غير لائق</option>
+              <option>حساب وهمي</option>
+            </select>
+            <button className="w-full rounded-lg bg-red-600 py-2 text-white">إرسال البلاغ</button>
+          </form>
+        )}
+        <button className="w-full text-sm text-slate-500" onClick={onClose}>إغلاق</button>
+      </div>
+    </div>
+  );
+}
+
+function ChatWindow({ chat, title, me, users, onBack, onProfile }) {
+  const [text, setText] = useState('');
+  const [calling, setCalling] = useState(false);
+  const end = useRef(null);
+  const path = collection(db, 'chats', chat.id, 'messages');
+  const messages = useLive(() => query(path, orderBy('at'), limitToLast(100)), chat.id);
+  useEffect(() => { end.current?.scrollIntoView(); }, [messages]);
+
+  const send = async (e) => {
+    e.preventDefault();
+    const value = text.trim();
+    if (!value) return;
+    setText('');
+    try {
+      await addDoc(path, { uid: me.id, text: value, at: serverTimestamp() });
+    } catch (err) { setText(value); fail(err); }
+  };
+
+  return (
+    <section className="flex min-w-0 flex-1 flex-col">
+      <header className="flex items-center gap-2 border-b bg-white p-3">
+        <button className="md:hidden" onClick={onBack} aria-label="رجوع"><ArrowRight /></button>
+        <h2 className="flex-1 truncate font-bold">{title}</h2>
+        <button onClick={() => setCalling(!calling)} className="flex items-center gap-1 text-teal-700">
+          <Phone size={18} /> {calling ? 'إنهاء' : 'مكالمة صوتية'}
+        </button>
+      </header>
+
+      {calling && (
+        <div className="h-72">
+          <JitsiMeeting
+            roomName={'app-' + chat.room}
+            userInfo={{ displayName: me.name }}
+            configOverwrite={{ startAudioOnly: true }}
+            onReadyToClose={() => setCalling(false)}
+            getIFrameRef={(node) => { node.style.height = '100%'; }}
+          />
+        </div>
+      )}
+
+      <div className="flex-1 space-y-2 overflow-y-auto p-3">
+        {messages.map((m) => {
+          const mine = m.uid === me.id;
+          const sender = users.find((u) => u.id === m.uid);
+          return (
+            <div key={m.id} className={'w-fit max-w-[80%] rounded-2xl px-3 py-2 ' + (mine ? 'bg-teal-700 text-white' : 'ms-auto bg-white shadow-sm')}>
+              {!mine && sender && (
+                <button className="block text-xs font-bold text-teal-700" onClick={() => onProfile(sender)}>{sender.name}</button>
+              )}
+              <p className="whitespace-pre-wrap break-words">{m.text}</p>
+              <span className="text-[10px] opacity-60">
+                {m.at?.toDate().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
+              </span>
+            </div>
+          );
+        })}
+        <div ref={end} />
+      </div>
+
+      <form onSubmit={send} className="flex gap-2 border-t bg-white p-3">
+        <input className={field} maxLength={2000} placeholder="اكتب رسالة" value={text} onChange={(e) => setText(e.target.value)} />
+        <button className={btn} aria-label="إرسال"><Send size={18} /></button>
+      </form>
+    </section>
+  );
+}
+
+function Chats({ me }) {
+  const users = useLive(() => collection(db, 'users'), me.id);
+  const chats = useLive(() => query(collection(db, 'chats'), where('members', 'array-contains', me.id)), me.id);
+  const [selected, setSelected] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [search, setSearch] = useState('');
+  const [group, setGroup] = useState(null); // { name, members }
+  const others = users.filter((u) => u.id !== me.id && !u.banned);
+
+  const title = (c) =>
+    c.type === 'group' ? c.name : users.find((u) => c.members.includes(u.id) && u.id !== me.id)?.name ?? 'محادثة';
+
+  const openPrivate = async (person) => {
+    const id = [me.id, person.id].sort().join('_');
+    try {
+      if (!chats.some((c) => c.id === id))
+        await setDoc(doc(db, 'chats', id), { type: 'private', name: '', members: [me.id, person.id], createdBy: me.id, room: crypto.randomUUID() });
+      setSelected(id);
+      setProfile(null);
+    } catch (err) { fail(err); }
+  };
+
+  const createGroup = async (e) => {
+    e.preventDefault();
+    try {
+      const ref = await addDoc(collection(db, 'chats'), { type: 'group', name: group.name.trim(), members: [me.id, ...group.members], createdBy: me.id, room: crypto.randomUUID() });
+      setSelected(ref.id);
+      setGroup(null);
+    } catch (err) { fail(err); }
+  };
+
+  const toggle = (id) => setGroup({ ...group, members: group.members.includes(id) ? group.members.filter((x) => x !== id) : [...group.members, id] });
+  const current = chats.find((c) => c.id === selected);
+
+  return (
+    <div className="flex min-h-0 flex-1">
+      <aside className={(current ? 'hidden md:block ' : '') + 'w-full space-y-3 overflow-y-auto border-e bg-white p-3 md:w-72'}>
+        <input className={field} placeholder="ابحث" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <button className={btn + ' w-full'} onClick={() => setGroup(group ? null : { name: '', members: [] })}>
+          {group ? 'إلغاء' : 'مجموعة جديدة'}
+        </button>
+        {group && (
+          <form onSubmit={createGroup} className="space-y-2 rounded-lg border p-2">
+            <input required maxLength={50} className={field} placeholder="اسم المجموعة" value={group.name} onChange={(e) => setGroup({ ...group, name: e.target.value })} />
+            {others.map((u) => (
+              <label key={u.id} className="flex gap-2">
+                <input type="checkbox" checked={group.members.includes(u.id)} onChange={() => toggle(u.id)} /> {u.name}
+              </label>
+            ))}
+            <button className={btn} disabled={!group.members.length}>إنشاء</button>
+          </form>
+        )}
+        <h3 className="font-bold">المحادثات</h3>
+        {!chats.length && <p className="text-sm text-slate-500">لسه مفيش محادثات. اختار عضو من تحت.</p>}
+        {chats.filter((c) => title(c).includes(search)).map((c) => (
+          <button key={c.id} onClick={() => setSelected(c.id)} className={'block w-full rounded-lg p-2 text-start ' + (c.id === selected ? 'bg-teal-100' : 'hover:bg-slate-100')}>
+            {title(c)} <span className="text-xs text-slate-400">{c.type === 'group' ? 'مجموعة' : 'خاص'}</span>
+          </button>
+        ))}
+        <h3 className="font-bold">الأعضاء</h3>
+        {others.filter((u) => u.name.includes(search)).map((u) => (
+          <button key={u.id} onClick={() => setProfile(u)} className="block w-full rounded-lg p-2 text-start hover:bg-slate-100">{u.name}</button>
+        ))}
+      </aside>
+      {current
+        ? <ChatWindow key={current.id} chat={current} title={title(current)} me={me} users={users} onBack={() => setSelected(null)} onProfile={setProfile} />
+        : <p className="m-auto hidden text-slate-500 md:block">اختار محادثة</p>}
+      {profile && <Profile key={profile.id} person={profile} me={me} onClose={() => setProfile(null)} onMessage={openPrivate} />}
+    </div>
+  );
+}
+
+function Admin({ me }) {
+  const users = useLive(() => collection(db, 'users'), 'users');
+  const reports = useLive(() => query(collection(db, 'reports'), orderBy('at', 'desc')), 'reports');
+  const name = (id) => users.find((u) => u.id === id)?.name ?? id;
+  const update = (col, id, data) => updateDoc(doc(db, col, id), data).catch(fail);
+
+  return (
+    <div className="mx-auto w-full max-w-2xl flex-1 space-y-3 overflow-y-auto p-4">
+      <h2 className="text-lg font-bold">البلاغات المعلقة</h2>
+      {!reports.some((r) => r.status === 'open') && <p className="text-slate-500">مفيش بلاغات</p>}
+      {reports.filter((r) => r.status === 'open').map((r) => (
+        <div key={r.id} className="flex justify-between gap-2 rounded-lg bg-white p-3">
+          <p>{name(r.target)}: {r.reason} <span className="block text-xs text-slate-500">من {name(r.by)}</span></p>
+          <button className={btn} onClick={() => update('reports', r.id, { status: 'done' })}>إنهاء</button>
+        </div>
+      ))}
+      <h2 className="text-lg font-bold">الأعضاء</h2>
+      {users.map((u) => (
+        <div key={u.id} className="flex items-center justify-between rounded-lg bg-white p-3">
+          <span>{u.name} {u.banned && <span className="text-xs text-red-600">محظور</span>}</span>
+          {u.id !== me.id && (
+            <button className="text-red-600" onClick={() => update('users', u.id, { banned: !u.banned })}>
+              {u.banned ? 'فك الحظر' : 'حظر'}
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function App() {
+  const [user, setUser] = useState(undefined);
+  const [me, setMe] = useState(null);
+  const [tab, setTab] = useState('chats');
+
+  useEffect(() => onAuthStateChanged(auth, setUser), []);
+  useEffect(() => {
+    setMe(null);
+    setTab('chats');
+    if (!user) return;
+    const ref = doc(db, 'users', user.uid);
+    return onSnapshot(ref, (s) => {
+      if (s.exists()) setMe({ id: s.id, ...s.data() });
+      else setDoc(ref, { name: user.email.split('@')[0].slice(0, 30), role: 'user', banned: false }).catch(fail);
+    }, console.error);
+  }, [user]);
+
+  let body;
+  if (user === null) body = <Login />;
+  else if (!me) body = <p className="m-auto">جاري التحميل</p>;
+  else if (me.banned) body = (
+    <div className="m-auto text-center">
+      <p>الحساب ده محظور</p>
+      <button className={btn} onClick={() => signOut(auth)}>خروج</button>
+    </div>
+  );
+  else body = (
+    <>
+      <nav className="flex gap-4 bg-teal-900 p-3 text-white">
+        <span className="font-black">صحبة SOHBA</span>
+        <button className="flex gap-1" onClick={() => setTab('chats')}><MessageSquare /> الشات</button>
+        {me.role === 'admin' && <button className="flex gap-1" onClick={() => setTab('admin')}><Shield /> الإدارة</button>}
+        <button className="ms-auto flex gap-1" onClick={() => signOut(auth)}><LogOut /> خروج</button>
+      </nav>
+      {tab === 'admin' && me.role === 'admin' ? <Admin me={me} /> : <Chats me={me} />}
+    </>
+  );
+
+  return <div dir="rtl" className="flex h-dvh flex-col bg-slate-100 text-slate-900">{body}</div>;
+}
+
+createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
